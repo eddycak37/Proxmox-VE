@@ -49,6 +49,8 @@ The terms *host*, *virtual machine*, *LXC container*, and *Docker container* des
 
 Docker and LXC both use operating-system-level isolation, but they are different technologies with different tools and purposes. A Docker container runs an application; an LXC guest can provide a fuller Linux system environment for applications and services.
 
+In my setup, Proxmox manages separate guests: Debian LXC CT 101 runs Docker Engine and Compose, which in turn manage application containers. LinkStack runs in a separate Proxmox guest, CT 102. So a Docker application container is one layer inside CT 101; it is not itself a Proxmox guest. This is one way to arrange services, not a requirement for using Proxmox.
+
 ```mermaid
 flowchart TB
     H["Physical Hardware"]
@@ -205,7 +207,7 @@ flowchart TB
     APPS["Self-hosted media, photo,<br/>music, and file-sharing apps"]
     TAILSCALE["Tailscale<br/>Private remote-access layer"]
     REMOTE["Authorized devices and services"]
-    VISITORS["Public visitors<br/>https://docker.tailecf1e4.ts.net/:443"]
+    VISITORS["Public visitors<br/>docker.tailecf1e4.ts.net<br/>HTTPS :443"]
 
     HW --> PVE
     PVE --> AG
