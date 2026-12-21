@@ -173,23 +173,23 @@ In a small, single-host setup, the **datacenter** is the top-level management vi
 
 ## My current Proxmox environment
 
-These are the guest details I currently have confirmed. The LinkStack resource allocation and guest ID have not been documented here.
+These are the guest details I currently have confirmed. LinkStack's resource allocation has not been confirmed.
 
 | Guest | ID | Type | Purpose | Configuration |
 |---|---:|---|---|---|
 | AdGuard Home | 100 | LXC | Network-wide DNS filtering for devices configured to use it | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk |
-| Docker | 101 | LXC | Debian 13 guest for Docker Engine and Docker Compose | 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk |
-| LinkStack | Not documented | Guest | Personal landing page for organizing useful links | Resource details not confirmed |
+| Docker | 101 | LXC | Debian 13 guest for Docker Engine, Docker Compose, and Tailscale Funnel | 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk |
+| LinkStack | 102 | Guest | Personal landing page for organizing useful links | Internal HTTP service on port 80; resource allocation not confirmed |
 
 **AdGuard Home** provides DNS filtering to devices that are configured to use it. See my [AdGuard Home repository](https://github.com/eddycak37/Adguard-Home) for its installation and configuration notes.
 
-**Docker** runs in a separate Debian 13 LXC guest. Docker Engine and Compose manage my self-hosted media, photo, music, and file-sharing applications. See [Docker Media Server](https://github.com/eddycak37/Docker-Media-Server) for those application details.
+**Docker** runs in a separate Debian 13 LXC guest (CT 101). Docker Engine and Compose manage my self-hosted media, photo, music, and file-sharing applications. Tailscale Funnel is also configured inside this guest to forward HTTPS requests to LinkStack. See [Docker Media Server](https://github.com/eddycak37/Docker-Media-Server) for those application details.
 
-**LinkStack** is a separate guest that provides a personal landing page. I have not recorded its current guest type, ID, ports, resource allocation, or deployment details here.
+**LinkStack** runs in a separate Proxmox guest (CT 102) and provides a personal landing page. Its internal service uses HTTP on port 80; its resource allocation is not confirmed here.
 
 ## Current homelab architecture
 
-The diagram shows the current separation between the Proxmox host, its guests, and Docker's application containers. Tailscale is shown as a remote-access layer, not as a claim about which guest runs its software.
+The diagram shows the current separation between the Proxmox host, its guests, and Docker's application containers. It also shows Tailscale Funnel running in the Docker LXC guest and forwarding public HTTPS requests to LinkStack.
 
 ```mermaid
 flowchart TB
@@ -197,24 +197,29 @@ flowchart TB
     PVE["Proxmox VE<br/>Hypervisor"]
     subgraph Guests["Separate Proxmox guests"]
         AG["AdGuard Home<br/>LXC guest (ID 100)"]
-        DOCKER["Docker guest<br/>Debian 13 LXC (ID 101)"]
-        LINK["LinkStack<br/>Separate guest"]
+        DOCKER["Docker guest<br/>Debian 13 LXC (CT 101)"]
+        LINK["LinkStack<br/>Guest (CT 102)<br/>Internal HTTP :80"]
+        FUNNEL["Tailscale Funnel<br/>configured in CT 101"]
     end
     ENGINE["Docker Engine and Compose"]
     APPS["Self-hosted media, photo,<br/>music, and file-sharing apps"]
-    TAILSCALE["Tailscale<br/>Remote-access layer"]
+    TAILSCALE["Tailscale<br/>Private remote-access layer"]
     REMOTE["Authorized devices and services"]
+    VISITORS["Public visitors<br/>https://docker.tailecf1e4.ts.net/:443"]
 
     HW --> PVE
     PVE --> AG
     PVE --> DOCKER
     PVE --> LINK
     DOCKER --> ENGINE
+    DOCKER --> FUNNEL
     ENGINE --> APPS
-    TAILSCALE -. "secure remote access" .-> REMOTE
+    TAILSCALE -. "secure private access" .-> REMOTE
     REMOTE -. "authorized access" .-> AG
     REMOTE -. "authorized access" .-> APPS
     REMOTE -. "authorized access" .-> LINK
+    VISITORS -->|"HTTPS :443"| FUNNEL
+    FUNNEL -->|"forwards to internal HTTP :80"| LINK
 ```
 
 The Docker application containers are managed inside the Docker LXC guest. They are not separate Proxmox guests, and the services are not all installed directly on the Proxmox host.
@@ -225,7 +230,7 @@ The host's physical network interface connects Proxmox to the local network. A L
 
 Guests can use DHCP or a manually assigned static address. Either way, plan addresses to avoid conflicts, make sure DNS settings match the intended network, and record the management address privately. A bridge does not by itself determine whether a guest uses DHCP or a static address.
 
-I use Tailscale for secure remote access to authorized devices and services. Its exact addresses, hostnames, and private network details are intentionally omitted. See my [Tailscale repository](https://github.com/eddycak37/Tailscale) for related notes.
+Tailscale Funnel is configured inside the Docker LXC guest (CT 101). The configured public endpoint is [https://docker.tailecf1e4.ts.net/](https://docker.tailecf1e4.ts.net/) on HTTPS port 443; Funnel forwards incoming requests to LinkStack's internal HTTP service on port 80 in guest CT 102. The endpoint has been tested and is working. Funnel is a Tailscale capability running on a node, not a Proxmox feature, subnet router, or exit node. Other private network details are intentionally omitted. See my [Tailscale repository](https://github.com/eddycak37/Tailscale) for related notes.
 
 For the network model and configuration options, see the official [Proxmox VE Network Configuration guide](https://pve.proxmox.com/wiki/Network_Configuration). Take care when changing a host's network configuration: a mistake can interrupt guest connectivity or lock you out of the web interface.
 
